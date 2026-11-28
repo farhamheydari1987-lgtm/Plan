@@ -1,0 +1,474 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>داشبورد کنترل پروژه</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+/* Layout: RTL control-room dashboard — header bar, KPI strip, phase cards, discipline bullet chart beside delay list, full WBS table */
+:root{
+  --bg:#F3F5F7; --surface:#FFFFFF; --ink:#16232E; --muted:#5D6B78; --line:#DDE3E8; --track:#E8EDF1;
+  --accent:#1D5E7E; --accent-soft:#E2EEF4; --plan:#8FA3B3;
+  --ok:#2E8B57; --ok-soft:#E3F3EA; --warn:#C98A12; --warn-soft:#FBF1DC; --bad:#C2413A; --bad-soft:#FBE6E4; --idle:#8A96A1; --idle-soft:#EEF1F3;
+  --f-body:"Vazirmatn",Tahoma,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0F171D; --surface:#17222A; --ink:#E4EBF0; --muted:#97A6B2; --line:#283742; --track:#22303A;
+  --accent:#5FAED3; --accent-soft:#1C3442; --plan:#6E8597;
+  --ok:#4CC07F; --ok-soft:#173326; --warn:#E7AE3E; --warn-soft:#3A2E14; --bad:#EE6A61; --bad-soft:#3D1D1B; --idle:#7E8C97; --idle-soft:#202C34;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0F171D; --surface:#17222A; --ink:#E4EBF0; --muted:#97A6B2; --line:#283742; --track:#22303A;
+  --accent:#5FAED3; --accent-soft:#1C3442; --plan:#6E8597;
+  --ok:#4CC07F; --ok-soft:#173326; --warn:#E7AE3E; --warn-soft:#3A2E14; --bad:#EE6A61; --bad-soft:#3D1D1B; --idle:#7E8C97; --idle-soft:#202C34;
+  color-scheme:dark}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.6;direction:rtl;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px;
+  font-variant-numeric:tabular-nums}
+.wrap{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+h1,h2,h3{margin:0;text-wrap:balance}
+h2{font-size:15px;font-weight:700}
+.sub{color:var(--muted);font-size:12.5px}
+
+/* header */
+.top{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+.title h1{font-size:22px;font-weight:800;letter-spacing:-.2px}
+.title .meta{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--muted);font-size:12.5px;margin-top:2px}
+.meta b{color:var(--ink);font-weight:600}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{font:inherit;font-weight:600;font-size:13px;border-radius:8px;padding:9px 16px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:inline-flex;align-items:center;gap:8px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface)}
+.btn:hover{filter:brightness(1.06)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn svg{width:16px;height:16px}
+#file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.notice{border-radius:8px;padding:10px 14px;font-size:13px;display:flex;gap:10px;align-items:flex-start}
+.notice.info{background:var(--accent-soft);color:var(--ink)}
+.notice.err{background:var(--bad-soft);color:var(--ink);border-inline-start:3px solid var(--bad)}
+.notice.warn{background:var(--warn-soft);color:var(--ink);border-inline-start:3px solid var(--warn)}
+
+/* panels */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;min-width:0}
+.panel-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+
+/* KPI strip */
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.kpi .lbl{font-size:12px;color:var(--muted);font-weight:500}
+.kpi .val{font-size:26px;font-weight:800;line-height:1.25}
+.kpi .note{font-size:11.5px;color:var(--muted)}
+.kpi.lead{grid-column:span 2}
+.overall{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.bar-row{display:grid;grid-template-columns:56px 1fr 52px;gap:8px;align-items:center;font-size:12px}
+.track{height:10px;border-radius:5px;background:var(--track);position:relative;overflow:hidden}
+.fill{position:absolute;top:0;bottom:0;right:0;border-radius:5px}
+.fill.plan{background:var(--plan)}
+.fill.act{background:var(--accent)}
+.pct{text-align:left;font-weight:600}
+
+/* pills */
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;padding:2px 10px;border-radius:999px;white-space:nowrap}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.s-ok{background:var(--ok-soft);color:var(--ok)}
+.s-warn{background:var(--warn-soft);color:var(--warn)}
+.s-bad{background:var(--bad-soft);color:var(--bad)}
+.s-idle{background:var(--idle-soft);color:var(--idle)}
+
+/* phases */
+.phases{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.phase{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0;border-top:3px solid var(--sc)}
+.phase .hd{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.phase h3{font-size:14.5px;font-weight:700}
+.phase .w{font-size:11.5px;color:var(--muted)}
+.phase .nums{display:flex;gap:14px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.phase .nums b{color:var(--ink);font-size:13px}
+
+/* main grid */
+.grid2{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;align-items:start}
+
+/* bullet chart */
+.legend{display:flex;gap:14px;font-size:11.5px;color:var(--muted);flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:8px;border-radius:2px;margin-inline-end:5px;vertical-align:middle}
+.legend i.tick{width:3px;height:12px;background:var(--ink)}
+.bullets{display:flex;flex-direction:column;gap:4px}
+.grp{font-size:11.5px;font-weight:700;color:var(--muted);padding-top:8px;letter-spacing:.2px}
+.grp:first-child{padding-top:0}
+.brow{display:grid;grid-template-columns:minmax(0,180px) 1fr 108px;gap:10px;align-items:center;font-size:12.5px;padding:3px 0}
+.brow .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btrack{height:14px;background:var(--track);border-radius:3px;position:relative}
+.bfill{position:absolute;top:2px;bottom:2px;right:0;border-radius:2px}
+.btick{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--ink);border-radius:1px;transform:translateX(50%)}
+.bval{font-size:11.5px;text-align:left;color:var(--muted);white-space:nowrap}
+.bval b{color:var(--ink);font-weight:600}
+.dev-neg{color:var(--bad)}.dev-pos{color:var(--ok)}
+
+/* delay list */
+.delays{display:flex;flex-direction:column}
+.d-item{display:grid;grid-template-columns:4px 1fr auto;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.d-item:last-child{border-bottom:0}
+.d-item .stripe{border-radius:2px;background:var(--sc)}
+.d-item .nm{font-weight:600;font-size:13px}
+.d-item .why{font-size:12px;color:var(--muted)}
+.d-item .fig{text-align:left;font-size:12px;color:var(--muted);white-space:nowrap}
+.d-item .fig b{display:block;font-size:15px;color:var(--bad);font-weight:700}
+.empty{color:var(--muted);font-size:13px;padding:14px 0}
+
+/* table */
+.tbl-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12.5px;min-width:980px}
+th{font-weight:600;color:var(--muted);font-size:11.5px;text-align:right;padding:8px 8px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--surface);position:sticky;top:0}
+td{padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td.n{text-align:center}
+tr.l1 td{background:var(--accent-soft);font-weight:700}
+tr.tot td{font-weight:800;border-top:2px solid var(--ink)}
+td.note{white-space:normal;min-width:180px;color:var(--muted)}
+.mini{display:inline-block;width:70px;height:6px;background:var(--track);border-radius:3px;position:relative;vertical-align:middle;margin-inline-start:6px;overflow:hidden}
+.mini span{position:absolute;right:0;top:0;bottom:0;background:var(--accent);border-radius:3px}
+details summary{cursor:pointer;font-weight:700;font-size:15px;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px}
+details summary::-webkit-details-marker{display:none}
+details summary .chev{transition:transform .2s;color:var(--muted)}
+details[open] summary .chev{transform:rotate(180deg)}
+details[open] summary{margin-bottom:12px}
+
+.drop{position:fixed;inset:0;background:color-mix(in srgb,var(--accent) 18%,transparent);border:3px dashed var(--accent);z-index:50;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:var(--accent)}
+.foot{font-size:11.5px;color:var(--muted);line-height:1.8}
+
+@media (max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.kpi.lead{grid-column:span 3}.phases{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi.lead{grid-column:span 2}.phases{grid-template-columns:minmax(0,1fr)}.brow{grid-template-columns:minmax(0,1fr) 92px;}.brow .btrack{grid-column:1 / -1;grid-row:2}.kpi .val{font-size:22px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="title">
+      <h1 id="pName">داشبورد کنترل پروژه</h1>
+      <div class="meta">
+        <span>تاریخ گزارش: <b id="pDate">—</b></span>
+        <span>منبع داده: <b id="pSrc">—</b></span>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="resetBtn" type="button" hidden>بازگشت به داده نمونه</button>
+      <label for="file" class="btn primary" tabindex="0" id="upLabel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>
+        بارگذاری PMS جدید
+      </label>
+      <input type="file" id="file" accept=".xlsx,.xls,.xlsm,.csv">
+    </div>
+  </header>
+
+  <div id="msg"></div>
+
+  <section class="kpis" id="kpis"></section>
+  <section class="phases" id="phases"></section>
+
+  <section class="grid2">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>پیشرفت دیسیپلین‌ها</h2>
+        <div class="legend"><span><i style="background:var(--ok)"></i>واقعی</span><span><i class="tick"></i>برنامه</span></div>
+      </div>
+      <div class="bullets" id="bullets"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2>تاخیرات اصلی</h2>
+        <span class="sub">مرتب‌شده بر اساس سهم در عقب‌افتادگی کل</span>
+      </div>
+      <div class="delays" id="delays"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <details id="wbsDetails" open>
+      <summary><span>جدول کامل WBS</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></summary>
+      <div class="tbl-wrap"><table id="tbl"></table></div>
+    </details>
+  </section>
+
+  <p class="foot">
+    فایل PMS باید همان قالب جدول WBS باشد (ستون‌های کد WBS، شرح، سطح، وزن نسبی، شروع و پایان برنامه، پیشرفت برنامه‌ای، پیشرفت واقعی و علت تاخیر). ترتیب ستون‌ها مهم نیست و از روی عنوان پیدا می‌شوند.
+    درصد فازها و کل پروژه از روی وزن‌ها دوباره محاسبه می‌شود. تاخیر به روز تخمینی است: (برنامه − واقعی) × مدت فعالیت. وضعیت: انحراف منفی تا ۵٪ «تاخیر جزئی» و بیشتر از آن «تاخیر قابل توجه».
+    فایل در همین مرورگر خوانده می‌شود و جایی ارسال نمی‌شود.
+  </p>
+</div>
+<div class="drop" id="drop" hidden>فایل PMS را اینجا رها کنید</div>
+
+<script>
+const SAMPLE = {
+  project:"پروژه نمونه — ساختمان مسکونی/اداری", reportDate:"2026-11-27", source:"داده نمونه",
+  rows:[
+    ["1","مهندسی و طراحی",1,0.08],
+    ["1.1","معماری",2,0.30,"2026-01-01","2026-04-30",1,1,""],
+    ["1.2","سازه",2,0.30,"2026-01-15","2026-05-31",1,1,""],
+    ["1.3","تاسیسات مکانیکی",2,0.20,"2026-02-15","2026-06-30",1,0.95,"تاخیر در تایید نقشه‌های HVAC"],
+    ["1.4","تاسیسات برقی",2,0.20,"2026-02-15","2026-06-30",1,0.90,"اصلاحات نقشه‌های تابلوها"],
+    ["2","تدارکات",1,0.22],
+    ["2.1","مصالح سازه‌ای (میلگرد، سیمان، بتن)",2,0.40,"2026-03-01","2026-12-31",0.85,0.78,"نوسان قیمت و تامین میلگرد"],
+    ["2.2","تجهیزات مکانیکی",2,0.30,"2026-05-01","2027-06-30",0.45,0.30,"تاخیر در انتخاب تامین‌کننده چیلر"],
+    ["2.3","تجهیزات برقی",2,0.20,"2026-06-01","2027-06-30",0.40,0.35,""],
+    ["2.4","مصالح معماری و نازک‌کاری",2,0.10,"2026-10-01","2027-08-31",0.05,0,""],
+    ["3","اجرا",1,0.65],
+    ["3.1","عملیات خاکی و گودبرداری",2,0.08,"2026-03-01","2026-05-31",1,1,""],
+    ["3.2","سازه (فونداسیون و اسکلت)",2,0.35,"2026-05-15","2027-03-31",0.60,0.52,"کمبود میلگرد و نیروی آرماتوربند"],
+    ["3.3","معماری — سفت‌کاری",2,0.15,"2026-10-01","2027-06-30",0.07,0.03,"وابسته به پیشرفت اسکلت"],
+    ["3.4","معماری — نازک‌کاری",2,0.15,"2027-03-01","2027-11-30",0,0,""],
+    ["3.5","تاسیسات مکانیکی",2,0.14,"2026-11-01","2027-10-31",0.02,0,""],
+    ["3.6","تاسیسات برقی",2,0.10,"2026-11-15","2027-10-31",0.01,0,""],
+    ["3.7","محوطه‌سازی",2,0.03,"2027-08-01","2027-11-30",0,0,""],
+    ["4","تست، راه‌اندازی و تحویل",1,0.05],
+    ["4.1","تست و راه‌اندازی مکانیکی",2,0.40,"2027-10-01","2027-12-15",0,0,""],
+    ["4.2","تست و راه‌اندازی برقی",2,0.35,"2027-10-01","2027-12-15",0,0,""],
+    ["4.3","تحویل موقت و مستندات",2,0.25,"2027-11-15","2027-12-31",0,0,""]
+  ].map(r=>({code:r[0],name:r[1],level:r[2],w:r[3],start:r[4]?new Date(r[4]):null,end:r[5]?new Date(r[5]):null,plan:r[6]??null,act:r[7]??null,note:r[8]||""}))
+};
+
+const STORE_KEY="pms-dashboard-last";
+const $=id=>document.getElementById(id);
+const DAY=86400000;
+const fa=(n,d=1)=>Number(n).toLocaleString("fa-IR",{maximumFractionDigits:d,minimumFractionDigits:0});
+const pct=(x,d=1)=>x==null||isNaN(x)?"—":fa(x*100,d)+"٪";
+const sgn=(x,d=1)=>x==null||isNaN(x)?"—":(x>0?"+":x<0?"−":"")+fa(Math.abs(x*100),d)+"٪";
+const jdate=d=>d instanceof Date&&!isNaN(d)?d.toLocaleDateString("fa-IR-u-ca-persian",{year:"numeric",month:"long",day:"numeric"}):"—";
+const jshort=d=>d instanceof Date&&!isNaN(d)?d.toLocaleDateString("fa-IR-u-ca-persian",{year:"numeric",month:"2-digit",day:"2-digit"}):"—";
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function status(plan,act){
+  if(!plan){return act>0?{k:"ok",t:"جلوتر از برنامه"}:{k:"idle",t:"شروع نشده"}}
+  const d=act-plan;
+  if(d>=0) return {k:"ok",t:"طبق برنامه"};
+  if(d>-0.05) return {k:"warn",t:"تاخیر جزئی"};
+  return {k:"bad",t:"تاخیر قابل توجه"};
+}
+
+/* ---------- compute tree ---------- */
+function compute(model){
+  const items=model.rows.map(r=>({...r,children:[]}));
+  const roots=[], stack=[];
+  for(const it of items){
+    while(stack.length&&stack[stack.length-1].level>=it.level) stack.pop();
+    if(stack.length){it.parent=stack[stack.length-1];it.parent.children.push(it)} else roots.push(it);
+    stack.push(it);
+  }
+  function roll(node,parentGW){
+    node.gw=(node.w||0)*parentGW;
+    if(node.children.length){
+      node.children.forEach(c=>roll(c,node.gw));
+      const sw=node.children.reduce((s,c)=>s+(c.w||0),0)||1;
+      node.wsum=node.children.reduce((s,c)=>s+(c.w||0),0);
+      node.plan=node.children.reduce((s,c)=>s+(c.w||0)*(c.plan||0),0)/sw;
+      node.act=node.children.reduce((s,c)=>s+(c.w||0)*(c.act||0),0)/sw;
+      const st=node.children.map(c=>c.start).filter(Boolean), en=node.children.map(c=>c.end).filter(Boolean);
+      node.start=st.length?new Date(Math.min(...st)):node.start;
+      node.end=en.length?new Date(Math.max(...en)):node.end;
+    }
+    node.plan=node.plan||0; node.act=node.act||0;
+    node.dev=node.act-node.plan;
+    node.dur=node.start&&node.end?Math.round((node.end-node.start)/DAY):0;
+    node.delay=Math.round(Math.max(0,node.plan-node.act)*node.dur);
+    node.spi=node.plan>0?node.act/node.plan:null;
+    node.st=status(node.plan,node.act);
+  }
+  roots.forEach(r=>roll(r,1));
+  const tw=roots.reduce((s,r)=>s+(r.w||0),0);
+  const T={name:"کل پروژه",w:tw,gw:tw};
+  T.plan=roots.reduce((s,r)=>s+(r.w||0)*r.plan,0)/(tw||1);
+  T.act=roots.reduce((s,r)=>s+(r.w||0)*r.act,0)/(tw||1);
+  T.dev=T.act-T.plan;
+  const st=roots.map(r=>r.start).filter(Boolean),en=roots.map(r=>r.end).filter(Boolean);
+  T.start=st.length?new Date(Math.min(...st)):null; T.end=en.length?new Date(Math.max(...en)):null;
+  T.dur=T.start&&T.end?Math.round((T.end-T.start)/DAY):0;
+  T.delay=Math.round(Math.max(0,T.plan-T.act)*T.dur);
+  T.spi=T.plan>0?T.act/T.plan:null; T.st=status(T.plan,T.act);
+  const warnings=[];
+  if(Math.abs(tw-1)>0.001) warnings.push(`جمع وزن فازها ${pct(tw)} است، نه ۱۰۰٪. درصد کل پروژه بر اساس جمع موجود نرمال شد.`);
+  const walk=n=>{if(n.children.length){if(Math.abs(n.wsum-1)>0.001) warnings.push(`جمع وزن زیرمجموعه‌های «${n.name}» ${pct(n.wsum)} است، نه ۱۰۰٪.`); n.children.forEach(walk)}};
+  roots.forEach(walk);
+  return {roots,T,items,warnings};
+}
+
+/* ---------- render ---------- */
+function render(model,extraWarn=[]){
+  const {roots,T,items,warnings}=compute(model);
+  $("pName").textContent=model.project||"داشبورد کنترل پروژه";
+  $("pDate").textContent=jdate(model.reportDate instanceof Date?model.reportDate:new Date(model.reportDate));
+  $("pSrc").textContent=model.source||"—";
+  $("resetBtn").hidden=model.source==="داده نمونه";
+
+  const disc=items.filter(i=>i.level===2);
+  const delayed=disc.filter(d=>d.st.k==="bad"||d.st.k==="warn");
+  const devCls=T.dev<0?"dev-neg":"dev-pos";
+  $("kpis").innerHTML=`
+    <div class="kpi lead">
+      <div class="lbl">پیشرفت کل پروژه</div>
+      <div class="overall">
+        <div class="bar-row"><span>برنامه</span><div class="track"><div class="fill plan" style="width:${Math.min(100,T.plan*100)}%"></div></div><span class="pct">${pct(T.plan)}</span></div>
+        <div class="bar-row"><span>واقعی</span><div class="track"><div class="fill act" style="width:${Math.min(100,T.act*100)}%"></div></div><span class="pct">${pct(T.act)}</span></div>
+      </div>
+      <div class="note" style="margin-top:6px"><span class="pill s-${T.st.k}">${T.st.t}</span></div>
+    </div>
+    <div class="kpi"><div class="lbl">انحراف از برنامه</div><div class="val ${devCls}">${sgn(T.dev)}</div><div class="note">واقعی منهای برنامه</div></div>
+    <div class="kpi"><div class="lbl">SPI</div><div class="val ${T.spi!=null&&T.spi<1?"dev-neg":"dev-pos"}">${T.spi==null?"—":fa(T.spi,2)}</div><div class="note">کمتر از ۱ یعنی عقب از برنامه</div></div>
+    <div class="kpi"><div class="lbl">تاخیر تخمینی کل</div><div class="val">${fa(T.delay,0)} <span style="font-size:14px;font-weight:600">روز</span></div><div class="note">پایان برنامه: ${jshort(T.end)}</div></div>
+    <div class="kpi"><div class="lbl">دیسیپلین‌های دارای تاخیر</div><div class="val">${fa(delayed.length,0)} <span style="font-size:14px;font-weight:600;color:var(--muted)">از ${fa(disc.length,0)}</span></div><div class="note">${fa(disc.filter(d=>d.st.k==="bad").length,0)} مورد قابل توجه</div></div>`;
+
+  $("phases").innerHTML=roots.map(p=>`
+    <div class="phase" style="--sc:var(--${p.st.k})">
+      <div class="hd"><div><h3>${esc(p.name)}</h3><div class="w">وزن ${pct(p.gw)} از کل</div></div><span class="pill s-${p.st.k}">${p.st.t}</span></div>
+      <div class="overall">
+        <div class="bar-row"><span>برنامه</span><div class="track"><div class="fill plan" style="width:${Math.min(100,p.plan*100)}%"></div></div><span class="pct">${pct(p.plan)}</span></div>
+        <div class="bar-row"><span>واقعی</span><div class="track"><div class="fill act" style="width:${Math.min(100,p.act*100)}%"></div></div><span class="pct">${pct(p.act)}</span></div>
+      </div>
+      <div class="nums"><span>انحراف <b class="${p.dev<0?"dev-neg":p.dev>0?"dev-pos":""}">${sgn(p.dev)}</b></span><span>SPI <b>${p.spi==null?"—":fa(p.spi,2)}</b></span><span>تاخیر <b>${fa(p.delay,0)}</b> روز</span></div>
+    </div>`).join("");
+
+  $("bullets").innerHTML=roots.map(p=>`<div class="grp">${esc(p.name)}</div>`+p.children.map(d=>`
+    <div class="brow" title="${esc(d.name)} — برنامه ${pct(d.plan)}، واقعی ${pct(d.act)}">
+      <span class="nm">${esc(d.name)}</span>
+      <div class="btrack"><div class="bfill" style="width:${Math.min(100,d.act*100)}%;background:var(--${d.st.k==="idle"?"idle":d.st.k})"></div>${d.plan>0?`<div class="btick" style="right:${Math.min(100,d.plan*100)}%"></div>`:""}</div>
+      <span class="bval"><b>${pct(d.act,0)}</b> / ${pct(d.plan,0)} <span class="${d.dev<0?"dev-neg":d.dev>0?"dev-pos":""}">(${sgn(d.dev,0)})</span></span>
+    </div>`).join("")).join("");
+
+  const list=disc.filter(d=>d.dev<0).sort((a,b)=>a.dev*a.gw-b.dev*b.gw).slice(0,8);
+  $("delays").innerHTML=list.length?list.map(d=>`
+    <div class="d-item" style="--sc:var(--${d.st.k})">
+      <div class="stripe"></div>
+      <div><div class="nm">${esc(d.name)} <span class="sub">· ${esc(d.parent?d.parent.name:"")}</span></div>
+        <div class="why">${d.note?esc(d.note):"علت ثبت نشده"}</div>
+        <div class="why">سهم در عقب‌افتادگی کل: ${fa(Math.abs(d.dev*d.gw)*100,2)}٪</div></div>
+      <div class="fig"><b>${sgn(d.dev)}</b>${fa(d.delay,0)} روز</div>
+    </div>`).join(""):`<div class="empty">هیچ دیسیپلینی عقب‌تر از برنامه نیست.</div>`;
+
+  const row=(n,cls)=>`<tr class="${cls}">
+    <td>${esc(n.code||"")}</td><td>${n.level===2?"&nbsp;&nbsp;&nbsp;":""}${esc(n.name)}</td>
+    <td class="n">${pct(n.w)}</td><td class="n">${pct(n.gw)}</td>
+    <td class="n">${jshort(n.start)}</td><td class="n">${jshort(n.end)}</td>
+    <td class="n">${pct(n.plan)}</td><td class="n">${pct(n.act)}<span class="mini"><span style="width:${Math.min(100,n.act*100)}%"></span></span></td>
+    <td class="n ${n.dev<0?"dev-neg":n.dev>0?"dev-pos":""}">${sgn(n.dev)}</td>
+    <td class="n">${n.spi==null?"—":fa(n.spi,2)}</td><td class="n">${fa(n.delay,0)}</td>
+    <td><span class="pill s-${n.st.k}">${n.st.t}</span></td><td class="note">${esc(n.note||"")}</td></tr>`;
+  const out=[];
+  const walk=n=>{out.push(row(n,n.level===1?"l1":""));n.children.forEach(walk)};
+  roots.forEach(walk);
+  $("tbl").innerHTML=`<thead><tr><th>کد</th><th>شرح</th><th>وزن نسبی</th><th>وزن از کل</th><th>شروع</th><th>پایان</th><th>برنامه</th><th>واقعی</th><th>انحراف</th><th>SPI</th><th>تاخیر (روز)</th><th>وضعیت</th><th>علت تاخیر / توضیحات</th></tr></thead>
+    <tbody>${out.join("")}${row({...T,code:"",w:T.w,note:""},"tot")}</tbody>`;
+
+  const w=[...extraWarn,...warnings];
+  if(w.length) showMsg("warn",w.join("<br>"));
+}
+
+function showMsg(kind,html){$("msg").innerHTML=html?`<div class="notice ${kind}">${html}</div>`:""}
+
+/* ---------- parse uploaded PMS ---------- */
+const norm=s=>String(s??"").replace(/ي/g,"ی").replace(/ك/g,"ک").replace(/‌/g," ").replace(/\s+/g," ").trim();
+function toDate(v){
+  if(v==null||v==="") return null;
+  if(v instanceof Date) return isNaN(v)?null:v;
+  if(typeof v==="number") return new Date(Math.round((v-25569)*DAY));
+  const s=String(v).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/\//g,"-");
+  const d=new Date(s); return isNaN(d)?null:d;
+}
+function toNum(v){
+  if(v==null||v==="") return null;
+  if(typeof v==="number") return v;
+  const s=String(v).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٪%,\s]/g,"").replace("٫",".");
+  const n=parseFloat(s); return isNaN(n)?null:(/[٪%]/.test(String(v))?n/100:n);
+}
+function parseSheet(rows){
+  let h=-1;
+  for(let i=0;i<Math.min(rows.length,40);i++){
+    const r=(rows[i]||[]).map(norm);
+    if(r.some(c=>/کد|^code|wbs/i.test(c))&&r.some(c=>/وزن|weight/i.test(c))){h=i;break}
+  }
+  if(h<0) return null;
+  const H=rows[h].map(norm);
+  const find=(res,excl)=>{for(const re of res){const i=H.findIndex(c=>re.test(c)&&!(excl&&excl.test(c)));if(i>=0)return i}return -1};
+  const C={
+    code:find([/کد/,/wbs/i,/code/i]),
+    name:find([/شرح/,/عنوان/,/نام/,/description|activity|name/i]),
+    level:find([/سطح/,/level/i]),
+    w:find([/وزن نسبی/,/relative weight/i,/وزن/,/weight/i],/از کل|وزنی|total/i),
+    start:find([/شروع/,/start/i]),
+    end:find([/پایان/,/finish|end/i]),
+    plan:find([/پیشرفت برنامه/,/درصد برنامه/,/planned/i,/برنامه/,/plan/i],/وزنی|weighted|شروع|پایان|start|finish/i),
+    act:find([/پیشرفت واقعی/,/درصد واقعی/,/actual/i,/واقعی/],/وزنی|weighted/i),
+    note:find([/علت/,/توضیح/,/cause|remark|note|comment/i])
+  };
+  const miss=[];
+  if(C.code<0)miss.push("کد WBS"); if(C.name<0)miss.push("شرح"); if(C.w<0)miss.push("وزن نسبی");
+  if(C.plan<0)miss.push("پیشرفت برنامه‌ای"); if(C.act<0)miss.push("پیشرفت واقعی");
+  if(miss.length) return {error:"این ستون‌ها در فایل پیدا نشد: "+miss.join("، ")};
+
+  const out=[];
+  for(let i=h+1;i<rows.length;i++){
+    const r=rows[i]||[];
+    const code=norm(r[C.code]), name=norm(r[C.name]);
+    if(!code&&!name) continue;
+    if(/جمع|total/i.test(code)||/^جمع|^total/i.test(name)) continue;
+    if(!code) continue;
+    let level=C.level>=0?toNum(r[C.level]):null;
+    if(!level) level=code.split(".").filter(Boolean).length;
+    out.push({code,name,level,w:toNum(r[C.w]),start:C.start>=0?toDate(r[C.start]):null,end:C.end>=0?toDate(r[C.end]):null,
+      plan:toNum(r[C.plan]),act:toNum(r[C.act]),note:C.note>=0?norm(r[C.note]):""});
+  }
+  if(!out.length) return {error:"هیچ ردیف داده‌ای زیر سرستون‌ها پیدا نشد."};
+  // percentages typed as 0-100
+  for(const k of ["w","plan","act"]){
+    const vals=out.map(o=>o[k]).filter(v=>v!=null);
+    if(vals.some(v=>v>1.0001)) out.forEach(o=>{if(o[k]!=null)o[k]=o[k]/100});
+  }
+  const minL=Math.min(...out.map(o=>o.level)); out.forEach(o=>o.level=o.level-minL+1);
+  // parents with no input values: plan/act are rolled up from children
+  out.forEach((o,i)=>{const nx=out[i+1]; if(nx&&nx.level>o.level){o.plan=null;o.act=null}});
+  // header metadata
+  let project=null,reportDate=null;
+  for(let i=0;i<h;i++){const r=rows[i]||[];
+    r.forEach((c,j)=>{const s=norm(c);
+      const next=()=>{for(let k=j+1;k<r.length;k++){if(r[k]!=null&&r[k]!=="")return r[k]}return null};
+      if(/نام پروژه|project name/i.test(s)) project=norm(next())||project;
+      if(/تاریخ گزارش|report date|data date/i.test(s)) reportDate=toDate(next())||reportDate;
+    });
+  }
+  return {rows:out,project,reportDate};
+}
+
+async function handleFile(f){
+  if(!f) return;
+  if(typeof XLSX==="undefined"){showMsg("err","کتابخانه خواندن اکسل بارگذاری نشد. اتصال اینترنت را بررسی کنید و صفحه را دوباره باز کنید.");return}
+  showMsg("info","در حال خواندن «"+esc(f.name)+"» …");
+  try{
+    const buf=await f.arrayBuffer();
+    const wb=XLSX.read(buf,{type:"array",cellDates:true});
+    const names=[...wb.SheetNames].sort((a,b)=>(/wbs|pms/i.test(b)?1:0)-(/wbs|pms/i.test(a)?1:0));
+    let res=null;
+    for(const n of names){res=parseSheet(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null}));if(res&&!res.error)break}
+    if(!res){showMsg("err","سرستون جدول WBS در فایل پیدا نشد. ردیف عنوان باید ستون‌های «کد WBS» و «وزن» را داشته باشد.");return}
+    if(res.error){showMsg("err",res.error);return}
+    const model={project:res.project||f.name.replace(/\.[^.]+$/,""),reportDate:res.reportDate||new Date(),source:f.name,rows:res.rows};
+    showMsg("",null);
+    render(model,res.reportDate?[]:["تاریخ گزارش در فایل پیدا نشد؛ تاریخ امروز نمایش داده شد."]);
+    if(!$("msg").innerHTML) showMsg("info","داشبورد با فایل «"+esc(f.name)+"» به‌روز شد.");
+    try{localStorage.setItem(STORE_KEY,JSON.stringify(model))}catch(e){}
+  }catch(e){showMsg("err","فایل خوانده نشد. مطمئن شوید فایل اکسل (xlsx) یا CSV سالم است.")}
+}
+
+$("file").addEventListener("change",e=>{handleFile(e.target.files[0]);e.target.value=""});
+$("upLabel").addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("file").click()}});
+$("resetBtn").addEventListener("click",()=>{try{localStorage.removeItem(STORE_KEY)}catch(e){};showMsg("",null);render(SAMPLE)});
+let dc=0;
+addEventListener("dragenter",e=>{if([...e.dataTransfer.types].includes("Files")){dc++;$("drop").hidden=false}});
+addEventListener("dragleave",()=>{if(--dc<=0){dc=0;$("drop").hidden=true}});
+addEventListener("dragover",e=>e.preventDefault());
+addEventListener("drop",e=>{e.preventDefault();dc=0;$("drop").hidden=true;handleFile(e.dataTransfer.files[0])});
+
+(function boot(){
+  let saved=null;
+  try{const s=localStorage.getItem(STORE_KEY); if(s){saved=JSON.parse(s);saved.reportDate=new Date(saved.reportDate);saved.rows.forEach(r=>{r.start=r.start?new Date(r.start):null;r.end=r.end?new Date(r.end):null})}}catch(e){saved=null}
+  render(saved||SAMPLE);
+})();
+</script>
+
+</body></html>
